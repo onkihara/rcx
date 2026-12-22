@@ -1,5 +1,4 @@
 export type NumericInput = number | string;
-export type BlockType = 'motor' | 'wait' | 'tone' | 'repeat';
 
 type BlockBase = { id: string };
 export type Block =
@@ -19,23 +18,6 @@ export type Block =
           count: NumericInput;
           children: Block[];
       });
-
-let nextId = 0;
-
-export function createBlock(type: BlockType): Block {
-    const id = String(nextId++);
-
-    switch (type) {
-        case 'motor':
-            return { id, type, output: 'OUT_A', action: 'forward' };
-        case 'wait':
-            return { id, type, duration: 100 };
-        case 'tone':
-            return { id, type, frequency: 440, duration: 50 };
-        case 'repeat':
-            return { id, type, count: 2, children: [] };
-    }
-}
 
 function integer(
     value: NumericInput,

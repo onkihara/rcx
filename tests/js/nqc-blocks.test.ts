@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-    createBlock,
-    generateNqc,
-    type Block,
-} from '../../resources/js/lib/nqc-blocks.ts';
+import { generateNqc, type Block } from '../../resources/js/lib/nqc-blocks.ts';
 
 test('generates ordered NQC statements including nested repeats', () => {
     const blocks: Block[] = [
@@ -32,7 +28,12 @@ test('generates ordered NQC statements including nested repeats', () => {
         generateNqc(blocks),
         'task main() {\n    OnRev(OUT_B);\n    repeat (3) {\n        Wait(100);\n        repeat (2) {\n            PlayTone(440, 50);\n        }\n    }\n    Off(OUT_C);\n}\n',
     );
-    assert.match(generateNqc([createBlock('motor')]), /OnFwd\(OUT_A\)/);
+    assert.match(
+        generateNqc([
+            { id: '1', type: 'motor', output: 'OUT_A', action: 'forward' },
+        ]),
+        /OnFwd\(OUT_A\)/,
+    );
     assert.equal(generateNqc([]), 'task main() {\n}\n');
 });
 

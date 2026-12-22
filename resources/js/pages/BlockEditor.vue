@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
-import BlockList from '@/components/BlockList.vue';
-import { createBlock, generateNqc, type Block } from '@/lib/nqc-blocks';
+import * as Blockly from 'blockly';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { generateNqc } from '@/lib/nqc-blocks';
+import { blocksFromWorkspace, initialWorkspace } from '@/lib/nqc-workspace';
 import { blocks as blocksRoute } from '@/routes';
 
 defineOptions({
@@ -11,18 +12,76 @@ defineOptions({
     },
 });
 
-const blocks = ref<Block[]>([
-    createBlock('motor'),
-    createBlock('wait'),
-    createBlock('tone'),
-]);
-const result = computed(() => {
+const workspaceElement = ref<HTMLElement | null>(null);
+const source = ref('');
+const error = ref('');
+let workspace: Blockly.WorkspaceSvg | undefined;
+let resizeObserver: ResizeObserver | undefined;
+
+function updateSource() {
+    if (!workspace) return;
     try {
-        return { source: generateNqc(blocks.value), error: '' };
-    } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        return { source: '', error: error.message };
+        source.value = generateNqc(blocksFromWorkspace(workspace));
+        error.value = '';
+    } catch (exception) {
+        if (!(exception instanceof Error)) throw exception;
+        source.value = '';
+        error.value = exception.message;
     }
+}
+
+onMounted(() => {
+    if (!workspaceElement.value) return;
+    workspace = Blockly.inject(workspaceElement.value, {
+        toolbox: {
+            kind: 'categoryToolbox',
+            contents: [
+                {
+                    kind: 'category',
+                    name: 'Program',
+                    colour: '210',
+                    contents: [{ kind: 'block', type: 'nqc_main' }],
+                },
+                {
+                    kind: 'category',
+                    name: 'Motor',
+                    colour: '210',
+                    contents: [{ kind: 'block', type: 'nqc_motor' }],
+                },
+                {
+                    kind: 'category',
+                    name: 'Timing',
+                    colour: '120',
+                    contents: [
+                        { kind: 'block', type: 'nqc_wait' },
+                        { kind: 'block', type: 'nqc_tone' },
+                    ],
+                },
+                {
+                    kind: 'category',
+                    name: 'Control',
+                    colour: '40',
+                    contents: [{ kind: 'block', type: 'nqc_repeat' }],
+                },
+            ],
+        },
+        maxInstances: { nqc_main: 1 },
+        trashcan: true,
+        scrollbars: true,
+    });
+    Blockly.serialization.workspaces.load(initialWorkspace, workspace);
+    workspace.addChangeListener(updateSource);
+    updateSource();
+    resizeObserver = new ResizeObserver(() => {
+        if (workspace) Blockly.svgResize(workspace);
+    });
+    resizeObserver.observe(workspaceElement.value);
+});
+
+onBeforeUnmount(() => {
+    resizeObserver?.disconnect();
+    workspace?.dispose();
+    workspace = undefined;
 });
 </script>
 
@@ -32,14 +91,17 @@ const result = computed(() => {
         <header>
             <h1 class="text-2xl font-semibold">Block editor</h1>
             <p class="mt-1 text-sm text-muted-foreground">
-                Build a program by adding and ordering blocks. Times use
-                hundredths of a second.
+                Drag blocks into task main. Times use hundredths of a second.
             </p>
         </header>
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="space-y-4 rounded-xl border p-4">
                 <h2 class="font-semibold">Program blocks</h2>
-                <BlockList :blocks="blocks" />
+                <div
+                    ref="workspaceElement"
+                    class="h-[32rem] w-full overflow-hidden rounded-lg border"
+                    aria-label="Blockly program workspace"
+                />
             </section>
             <section class="space-y-4 rounded-xl border p-4">
                 <h2 class="font-semibold">Generated NQC</h2>
@@ -47,17 +109,13 @@ const result = computed(() => {
                     Source only; compilation and transfer to the RCX are not
                     included. Changes are not saved.
                 </p>
-                <p
-                    v-if="result.error"
-                    role="alert"
-                    class="text-sm text-destructive"
-                >
-                    {{ result.error }}
+                <p v-if="error" role="alert" class="text-sm text-destructive">
+                    {{ error }}
                 </p>
                 <pre
                     v-else
                     class="overflow-auto rounded-lg bg-muted p-4 text-sm"
-                ><code>{{ result.source }}</code></pre>
+                ><code>{{ source }}</code></pre>
             </section>
         </div>
     </div>
